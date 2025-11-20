@@ -85,7 +85,7 @@ export function captureBodyFromRequest(req: ClientRequest): Promise<Buffer | und
         this: unknown,
         chunk: any,
         encoding?: any,
-        cb?: any
+        _cb?: any
       ) {
         pushChunkIfPresent(chunk, encoding);
         return originalWrite.apply(this, arguments as any);
@@ -93,7 +93,7 @@ export function captureBodyFromRequest(req: ClientRequest): Promise<Buffer | und
     }
 
     if (typeof originalEnd === 'function') {
-      request.end = function interceptedEnd(this: unknown, chunk?: any, encoding?: any, cb?: any) {
+      request.end = function interceptedEnd(this: unknown, chunk?: any, encoding?: any, _cb?: any) {
         pushChunkIfPresent(chunk, encoding);
         const result = originalEnd.apply(this, arguments as any);
         finalize();

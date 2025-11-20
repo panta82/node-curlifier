@@ -1,7 +1,7 @@
 {
   "name": "node-curlifier",
   "version": "0.0.1",
-  "description": "Project node-curlifier",
+  "description": "A non-prototype-mutating library for converting Node.js http.ClientRequest objects into curl command",
   "scripts": {
     "clean": "rm -rf dist",
     "prepublishOnly": "npm run build",
@@ -36,9 +36,26 @@
     "ts-jest": "^28.0.3",
     "typescript": "^4.7.2"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "curl",
+    "http",
+    "request",
+    "debug",
+    "debugging",
+    "nodejs",
+    "client-request",
+    "http-client"
+  ],
+  "author": "Ivan Pantic",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/panta82/node-curlifier.git"
+  },
+  "homepage": "https://github.com/panta82/node-curlifier#readme",
+  "bugs": {
+    "url": "https://github.com/panta82/node-curlifier/issues"
+  },
   "importSort": {
     ".ts, .tsx": {
       "style": "panta",

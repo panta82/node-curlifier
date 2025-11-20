@@ -1,5 +1,5 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  testPathIgnorePatterns: ['/node_modules/', '/original/'],
+  testPathIgnorePatterns: ['/node_modules/', '/original/', '/examples/'],
 };
