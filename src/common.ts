@@ -1,82 +1,8 @@
-import { OutgoingHttpHeaders } from 'http';
-
 export type IHeaderValue = string | number | string[];
 export type IBodySource = string | Buffer | undefined;
 
-export interface IHttpRequestObject {
-  /** Full request URL. It will be parsed to fill in other fields if they are missing. */
-  url?: string | URL | { href?: string };
-
-  /** Alternative URL-style prop used by some libraries. */
-  href?: string;
-
-  /** Request host (hostname and optional port). */
-  host?: string;
-  /** Request hostname. */
-  hostname?: string;
-  /** Explicit port if available. */
-  port?: number | string;
-
-  /** Request path, eg. /a/b/c?d=f#test */
-  path?: string;
-  pathname?: string;
-  search?: string;
-
-  /** Request protocol, eg. http: or https: */
-  protocol?: string;
-
-  /** HTTP method. */
-  method?: string;
-
-  /** Agent metadata from Node's ClientRequest. */
-  agent?: {
-    protocol?: string;
-    port?: number | string;
-    options?: {
-      protocol?: string;
-      port?: number | string;
-      host?: string;
-      hostname?: string;
-    };
-  } | null;
-
-  /** Node's internal headers cache. */
-  _headers?: Record<string, IHeaderValue>;
-
-  /** Present on node's ClientRequest, creates a shallow copy of headers, so we will use the _headers if available */
-  getHeaders?: () => OutgoingHttpHeaders;
-
-  /** Simple headers object. Overrides ClientRequest's own headers */
-  headers?: Record<string, IHeaderValue>;
-
-  /** Request data. A stream or stringified body */
-  data?: any;
-
-  /** Stream/event-style methods exposed by Node's ClientRequest. */
-  write?: (chunk: any, encoding?: BufferEncoding, cb?: () => void) => boolean;
-  end?: (chunk?: any, encoding?: BufferEncoding, cb?: () => void) => void;
-  on?: (event: string, listener: (...args: any[]) => void) => any;
-  once?: (event: string, listener: (...args: any[]) => void) => any;
-  addListener?: (event: string, listener: (...args: any[]) => void) => any;
-  removeListener?: (event: string, listener: (...args: any[]) => void) => any;
-  removeEventListener?: (event: string, listener: (...args: any[]) => void) => any;
-  off?: (event: string, listener: (...args: any[]) => void) => any;
-
-  /** Node internal buffers that may already contain queued data. */
-  outputData?: Array<{ data: string | Buffer; encoding?: BufferEncoding }>;
-
-  /** Writable stream completion flags. */
-  writableFinished?: boolean;
-  finished?: boolean;
-}
-
-export type NormalizedHeader = { originalName: string; value: string };
-export type NormalizedHeaderMap = Record<string, NormalizedHeader>;
-
-export type NodeLikeClientRequest = IHttpRequestObject & {
-  write: (chunk: any, encoding?: any, cb?: any) => any;
-  end: (chunk?: any, encoding?: any, cb?: any) => any;
-};
+export type INormalizedHeader = { originalName: string; value: string };
+export type INormalizedHeaderMap = Record<string, INormalizedHeader>;
 
 export const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 export const CURL_IGNORED_HEADER_NAMES = ['host', 'method', 'path', 'scheme', 'version'];
@@ -130,16 +56,8 @@ export function escapeStringPosix(str: string): string {
   return `'${str}'`;
 }
 
-export function coerceBodyInput(value: any): IBodySource {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (Buffer.isBuffer(value)) {
-    return value;
-  }
-  return undefined;
+export function createTimeoutError(timeoutMs: number): NodeJS.ErrnoException {
+  const error = new Error(`requestToCurl timed out after ${timeoutMs}ms`) as NodeJS.ErrnoException;
+  error.code = 'ETIMEDOUT';
+  return error;
 }
-

@@ -1,29 +1,19 @@
+import { ClientRequest } from 'http';
 import {
-  IHttpRequestObject,
-  NodeLikeClientRequest,
+  IBodySource,
   BODY_CAPTURE_PROMISE,
   BODY_CAPTURE_RESULT,
+  createTimeoutError,
   defer,
 } from './common';
 
-export function isClientRequestLike(req: IHttpRequestObject): req is NodeLikeClientRequest {
-  return !!req && typeof req.write === 'function' && typeof req.end === 'function';
-}
-
-export function captureBodyFromRequest(
-  req: IHttpRequestObject,
-  timeoutMs?: number
-): Promise<Buffer | undefined> {
-  if (!isClientRequestLike(req)) {
-    return Promise.resolve(undefined);
-  }
-
-  const request = req as NodeLikeClientRequest & {
+export function captureBodyFromRequest(req: ClientRequest): Promise<Buffer | undefined> {
+  const request = req as ClientRequest & {
     [BODY_CAPTURE_PROMISE]?: Promise<Buffer | undefined>;
     [BODY_CAPTURE_RESULT]?: Buffer | undefined;
   };
 
-  if (request[BODY_CAPTURE_RESULT] !== undefined) {
+  if (Object.prototype.hasOwnProperty.call(request, BODY_CAPTURE_RESULT)) {
     return Promise.resolve(request[BODY_CAPTURE_RESULT]);
   }
 
@@ -41,30 +31,19 @@ export function captureBodyFromRequest(
       }
     };
 
+    const pushChunkIfPresent = (chunk: any, encoding?: any) => {
+      if (chunk === undefined || chunk === null || typeof chunk === 'function') {
+        return;
+      }
+      const actualEncoding =
+        typeof encoding === 'string' ? (encoding as BufferEncoding) : undefined;
+      pushChunk(chunk, actualEncoding);
+    };
+
     pushExistingOutputData(request, pushChunk);
 
     const originalWrite = request.write;
     const originalEnd = request.end;
-
-    if (typeof originalWrite === 'function') {
-      request.write = function interceptedWrite(
-        this: unknown,
-        chunk: any,
-        encoding?: any,
-        cb?: any
-      ) {
-        if (chunk !== undefined && chunk !== null) {
-          pushChunk(chunk, typeof encoding === 'string' ? (encoding as BufferEncoding) : undefined);
-        }
-        return originalWrite.apply(this, arguments as any);
-      };
-    }
-
-    if (typeof originalEnd === 'function') {
-      request.end = function interceptedEnd(this: unknown, chunk?: any, encoding?: any, cb?: any) {
-        return originalEnd.apply(this, arguments as any);
-      };
-    }
 
     let settled = false;
     const listeners: Array<{ event: string; handler: (...args: any[]) => void }> = [];
@@ -84,10 +63,6 @@ export function captureBodyFromRequest(
       listeners.forEach(({ event, handler }) => removeListener(request, event, handler));
       listeners.length = 0;
 
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId);
-      }
-
       if (typeof originalWrite === 'function') {
         request.write = originalWrite;
       }
@@ -97,20 +72,6 @@ export function captureBodyFromRequest(
       }
     };
 
-    // Set up timeout if provided
-    let timeoutId: NodeJS.Timeout | undefined;
-    if (timeoutMs !== undefined && timeoutMs > 0) {
-      timeoutId = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          cleanup();
-          const body = chunks.length ? Buffer.concat(chunks) : undefined;
-          request[BODY_CAPTURE_RESULT] = body;
-          resolve(body);
-        }
-      }, timeoutMs);
-    }
-
     const trackedEvents: Array<'finish' | 'close' | 'error'> = ['finish', 'close', 'error'];
     trackedEvents.forEach(event => {
       const listener = addOnceListener(request, event, finalize);
@@ -119,9 +80,30 @@ export function captureBodyFromRequest(
       }
     });
 
-    if (!listeners.length) {
-      defer(finalize);
-    } else if (request.writableFinished || request.finished) {
+    if (typeof originalWrite === 'function') {
+      request.write = function interceptedWrite(
+        this: unknown,
+        chunk: any,
+        encoding?: any,
+        cb?: any
+      ) {
+        pushChunkIfPresent(chunk, encoding);
+        return originalWrite.apply(this, arguments as any);
+      };
+    }
+
+    if (typeof originalEnd === 'function') {
+      request.end = function interceptedEnd(this: unknown, chunk?: any, encoding?: any, cb?: any) {
+        pushChunkIfPresent(chunk, encoding);
+        const result = originalEnd.apply(this, arguments as any);
+        finalize();
+        return result;
+      };
+    }
+
+    const alreadyEnded =
+      request.writableFinished || request.finished || (request as any).writableEnded;
+    if (alreadyEnded) {
       defer(finalize);
     }
   });
@@ -135,7 +117,7 @@ export function captureBodyFromRequest(
 }
 
 export function pushExistingOutputData(
-  req: NodeLikeClientRequest & {
+  req: ClientRequest & {
     outputData?: Array<{ data: string | Buffer; encoding?: BufferEncoding }>;
   },
   sink: (chunk: Buffer) => void
@@ -177,7 +159,7 @@ export function toBuffer(chunk: any, encoding?: BufferEncoding): Buffer | undefi
 }
 
 export function addOnceListener(
-  target: IHttpRequestObject,
+  target: ClientRequest,
   event: string,
   listener: (...args: any[]) => void
 ): ((...args: any[]) => void) | null {
@@ -208,7 +190,7 @@ export function addOnceListener(
 }
 
 export function removeListener(
-  target: IHttpRequestObject,
+  target: ClientRequest,
   event: string,
   listener: (...args: any[]) => void
 ): void {
@@ -219,10 +201,29 @@ export function removeListener(
 
   if (typeof target.off === 'function') {
     target.off(event, listener);
-    return;
+  }
+}
+
+export function withTimeout<T>(promise: Promise<T>, timeoutMs?: number): Promise<T> {
+  if (timeoutMs === undefined || timeoutMs <= 0) {
+    return promise;
   }
 
-  if (typeof target.removeEventListener === 'function') {
-    target.removeEventListener(event, listener);
-  }
+  let timeoutId: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      timeoutId = undefined;
+      reject(createTimeoutError(timeoutMs));
+    }, timeoutMs);
+  });
+
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId);
+    }
+  });
+}
+
+export async function waitForBody(req: ClientRequest, timeoutMs?: number): Promise<IBodySource> {
+  return await withTimeout(captureBodyFromRequest(req), timeoutMs);
 }

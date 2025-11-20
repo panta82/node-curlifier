@@ -1,54 +1,70 @@
-import { IHttpRequestObject, coerceBodyInput } from './common';
+import { ClientRequest } from 'http';
 import { buildCurlCommand } from './parsing';
-import { captureBodyFromRequest } from './streaming';
+import { waitForBody } from './streaming';
 
-/**
- * Simple synchronous version of the requestToCurl. We will only process data if it's a string or Buffer. We will not process streams.
- */
-export function requestToCurl(req: IHttpRequestObject, data?: any): string {
-  const body = coerceBodyInput(data ?? (req as any)?.data);
+export type RequestToCurlCallback = (error: Error | null, curl?: string) => void;
+
+export function requestToCurl(req: ClientRequest): Promise<string>;
+export function requestToCurl(req: ClientRequest, timeout: number | boolean): Promise<string>;
+export function requestToCurl(
+  req: ClientRequest,
+  callback: RequestToCurlCallback,
+  timeout?: number | boolean
+): Promise<string>;
+export async function requestToCurl(
+  req: ClientRequest,
+  callbackOrTimeout?: RequestToCurlCallback | number | boolean,
+  timeoutArg?: number | boolean
+): Promise<string> {
+  const { callback, timeoutMs } = normalizeArgs(callbackOrTimeout, timeoutArg);
+  const promise = buildCurlWhenReady(req, timeoutMs);
+
+  if (callback) {
+    promise.then(
+      curl => {
+        callback(null, curl);
+      },
+      error => {
+        callback(error);
+      }
+    );
+  }
+
+  return promise;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-namespace
+export namespace requestToCurl {
+  export let DEFAULT_TIMEOUT_MS: number | undefined;
+}
+
+requestToCurl.DEFAULT_TIMEOUT_MS = (30 * 1000) as number | undefined;
+
+async function buildCurlWhenReady(req: ClientRequest, timeoutMs?: number): Promise<string> {
+  const body = await waitForBody(req, timeoutMs);
   return buildCurlCommand(req, body);
 }
 
-/**
- * The same as requestToCurl, but async to allow processing streams in the data field.
- * @param req
- * @param data
- * @param timeout - Timeout in milliseconds. If `true` or `undefined`, uses requestToCurlWithData.DEFAULT_TIMEOUT_MS. If `false`, no timeout.
- */
-export async function requestToCurlWithData(
-  req: IHttpRequestObject,
-  data?: any,
-  timeout?: number | boolean
-): Promise<string> {
-  const provided = data ?? (req as any)?.data;
-  const immediate = coerceBodyInput(provided);
-
-  if (immediate !== undefined) {
-    return requestToCurl(req, immediate);
-  }
-
-  const timeoutMs = resolveTimeout(timeout);
-  const captured = await captureBodyFromRequest(req, timeoutMs);
-  return requestToCurl(req, captured);
+function normalizeArgs(
+  callbackOrTimeout?: RequestToCurlCallback | number | boolean,
+  timeoutArg?: number | boolean
+): { callback?: RequestToCurlCallback; timeoutMs?: number } {
+  const callback = typeof callbackOrTimeout === 'function' ? callbackOrTimeout : undefined;
+  const timeoutInput = callback ? timeoutArg : callbackOrTimeout;
+  const normalizedTimeout = typeof timeoutInput === 'function' ? undefined : timeoutInput;
+  const timeoutMs = resolveTimeout(normalizedTimeout);
+  return { callback, timeoutMs };
 }
-
-/**
- * Default timeout in milliseconds for streaming requests.
- */
-requestToCurlWithData.DEFAULT_TIMEOUT_MS = 30 * 1000 as number | undefined;
 
 function resolveTimeout(timeout?: number | boolean): number | undefined {
   if (timeout === false) {
-    return undefined; // No timeout
+    return undefined;
   }
   if (timeout === true) {
-    return requestToCurlWithData.DEFAULT_TIMEOUT_MS;
+    return requestToCurl.DEFAULT_TIMEOUT_MS;
   }
   if (typeof timeout === 'number') {
     return timeout;
   }
-  return requestToCurlWithData.DEFAULT_TIMEOUT_MS;
+  return requestToCurl.DEFAULT_TIMEOUT_MS;
 }
-
-export type { IHttpRequestObject } from './common';
