@@ -6,8 +6,8 @@ export type INormalizedHeaderMap = Record<string, INormalizedHeader>;
 
 export const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded';
 export const CURL_IGNORED_HEADER_NAMES = ['host', 'method', 'path', 'scheme', 'version'];
-export const BODY_CAPTURE_PROMISE = Symbol('pure-request-to-curl:body-promise');
-export const BODY_CAPTURE_RESULT = Symbol('pure-request-to-curl:body-result');
+export const BODY_CAPTURE_PROMISE = Symbol('node-curlifier:body-promise');
+export const BODY_CAPTURE_RESULT = Symbol('node-curlifier:body-result');
 
 export const defer =
   typeof setImmediate === 'function'

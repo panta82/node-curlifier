@@ -1,16 +1,16 @@
-# pure-request-to-curl
+# node-curlifier
 
 A pure, non-mutating library for converting Node.js `http.ClientRequest` objects into a curl command.
 
 ## Quick start
 
 ```bash
-npm install pure-request-to-curl
+npm install node-curlifier
 ```
 
 ```javascript
 const http = require('http');
-const { requestToCurl } = require('pure-request-to-curl');
+const { requestToCurl } = require('node-curlifier');
 
 const req = http.request('https://api.example.com/users', res => {
   // Handle response...
@@ -44,7 +44,7 @@ This library takes the best parts of `request-to-curl` but avoids these issues b
 `requestToCurl` now always operates asynchronously. It attaches lightweight shims to the provided request object so it can buffer anything written through `write()` or `end()`, and resolves as soon as the caller invokes `req.end()`. A Node-style callback can be supplied if you prefer that interface.
 
 ```javascript
-import { requestToCurl } from 'pure-request-to-curl';
+import { requestToCurl } from 'node-curlifier';
 
 const req = http.request('https://api.example.com/widgets');
 const curlPromise = requestToCurl(req);
@@ -90,7 +90,7 @@ Best-effort behavior: if you call `requestToCurl` after the request has already 
 
 ```javascript
 const http = require('http');
-const { requestToCurl } = require('pure-request-to-curl');
+const { requestToCurl } = require('node-curlifier');
 
 const req = http.request(
   {

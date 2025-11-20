@@ -1,7 +1,7 @@
 {
-  "name": "pure-request-to-curl",
+  "name": "node-curlifier",
   "version": "0.0.1",
-  "description": "Project pure-request-to-curl",
+  "description": "Project node-curlifier",
   "scripts": {
     "clean": "rm -rf dist",
     "prepublishOnly": "npm run build",

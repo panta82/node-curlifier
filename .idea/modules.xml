@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/pure-request-to-curl.iml" filepath="$PROJECT_DIR$/.idea/pure-request-to-curl.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/node-curlifier.iml" filepath="$PROJECT_DIR$/.idea/node-curlifier.iml" />
     </modules>
   </component>
 </project>
