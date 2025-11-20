@@ -10,12 +10,12 @@ export function requestToCurl(
   req: ClientRequest,
   callback: RequestToCurlCallback,
   timeout?: number | boolean
-): Promise<string>;
-export async function requestToCurl(
+): void;
+export function requestToCurl(
   req: ClientRequest,
   callbackOrTimeout?: RequestToCurlCallback | number | boolean,
   timeoutArg?: number | boolean
-): Promise<string> {
+): Promise<string> | void {
   const { callback, timeoutMs } = normalizeArgs(callbackOrTimeout, timeoutArg);
   const promise = buildCurlWhenReady(req, timeoutMs);
 
@@ -28,6 +28,7 @@ export async function requestToCurl(
         callback(error);
       }
     );
+    return;
   }
 
   return promise;

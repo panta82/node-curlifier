@@ -82,21 +82,23 @@ describe('requestToCurl', () => {
     const req = new MockClientRequest() as unknown as ClientRequest;
     const callback = jest.fn();
 
-    const promise = requestToCurl(req, callback);
+    requestToCurl(req, callback);
     (req as any).end('payload');
 
-    const curl = await promise;
-    expect(callback).toHaveBeenCalledWith(null, curl);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback.mock.calls[0][0]).toBe(null);
+    expect(callback.mock.calls[0][1]).toContain("--data-binary 'payload'");
   });
 
   it('rejects and passes timeout errors to the callback', async () => {
     const req = new MockClientRequest() as unknown as ClientRequest;
     const callback = jest.fn();
 
-    const promise = requestToCurl(req, callback, 20);
+    requestToCurl(req, callback, 20);
     (req as any).write('waiting');
 
-    await expect(promise).rejects.toMatchObject({ code: 'ETIMEDOUT' });
+    await new Promise(resolve => setTimeout(resolve, 30));
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback.mock.calls[0][0]).toMatchObject({ code: 'ETIMEDOUT' });
   });

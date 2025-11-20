@@ -11,8 +11,6 @@
     "lint": "eslint ./src"
   },
   "main": "dist/index.js",
-  "unpkg": "dist/umd/index.js",
-  "browser": "dist/umd/index.js",
   "module": "dist/es/index.js",
   "types": "dist/types/index.d.ts",
   "files": [
