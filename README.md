@@ -1,16 +1,28 @@
 # node-curlifier
 
-A pure, non-mutating library for converting Node.js `http.ClientRequest` objects into a curl command.
+A non-prototype-mutating library for converting Node.js `http.ClientRequest` objects into curl command.
 
 ## Quick start
 
 ```bash
 npm install node-curlifier
 ```
+or
+
+```bash
+yarn add node-curlifier
+```
+
+or
+
+```bash
+pnpm add node-curlifier
+```
+then
 
 ```javascript
-const http = require('http');
-const { requestToCurl } = require('node-curlifier');
+import http from 'http';
+import { requestToCurl } from 'node-curlifier';
 
 const req = http.request('https://api.example.com/users', res => {
   // Handle response...
@@ -21,10 +33,12 @@ requestToCurl(req).then(curl => {
   // Output: curl 'https://api.example.com/users' --compressed
 });
 
-// Write body...
-
 req.end();
 ```
+
+## Stability
+
+Used in production, but still not super battle-tested.
 
 ## Motivation
 
@@ -33,28 +47,15 @@ Module [`request-to-curl`](https://github.com/jmealo/node-request-to-curl) is a 
 But it comes with 2 problems:
 
 1. It shims `http.ClientRequest.prototype`, which is yucky
-2. It buffers all requests, which can lead to memory pressure and leaks in cases like HTTP streaming (SSE) or big file uploads.
+2. It buffers all requests, which can lead to memory pressure and leaks in cases like HTTP streaming or big file uploads.
 
-This library takes the best parts of `request-to-curl` but avoids these issues by staying pure. It attaches lightweight shims to the provided `http.ClientRequest` object so it can buffer anything written through `write()` or `end()`, and resolves as soon as the caller invokes `req.end()`. No prototypes are modified.
+This library gives you more control by only shimming individual requests that you want to log. No prototypes are modified. This allows you to decide where the performance tradeoffs make sense.
 
-## Documentation
+## API
 
-### API: `requestToCurl(req, callback?, timeout?)`
+### `requestToCurl(req, callback?, timeout?)`
 
-`requestToCurl` now always operates asynchronously. It attaches lightweight shims to the provided request object so it can buffer anything written through `write()` or `end()`, and resolves as soon as the caller invokes `req.end()`. A Node-style callback can be supplied if you prefer that interface.
-
-```javascript
-import { requestToCurl } from 'node-curlifier';
-
-const req = http.request('https://api.example.com/widgets');
-const curlPromise = requestToCurl(req);
-
-req.write('hello');
-req.end(' world');
-
-const curl = await curlPromise;
-// curl 'https://api.example.com/widgets' -X POST -H 'content-type: text/plain' --data-binary 'hello world' --compressed
-```
+Attaches lightweight shims to the provided request object so it can buffer anything written through `write()` or `end()`, and resolves as soon as the caller invokes `req.end()`. Returns a promise that resolves with the curl string, rejects with a timeout error. Callback interface is also supported, which might be more convenient for something like simple logging.
 
 **Parameters**
 
@@ -86,31 +87,52 @@ const slowCurl = await requestToCurl(req, undefined, false);
 
 Best-effort behavior: if you call `requestToCurl` after the request has already finished, the library will use any buffered output (for example Node's `outputData` queue) so you still get a useful command without throwing.
 
-### Usage example
+## Usage with axios + http adapter
 
-```javascript
-const http = require('http');
-const { requestToCurl } = require('node-curlifier');
+Axios is a bit inconvenient to work with, because it attaches its own headers and does other processing after calling interceptors, but before sending the request. That's why curl loggers that rely on interceptors (eg. [axios-curlirize](https://github.com/anthonygauthier/axios-curlirize), [axios2curl](https://github.com/joalisonpereira/axios2curl)) won't produce the correct results.
 
-const req = http.request(
-  {
-    hostname: 'example.com',
-    path: '/api',
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  },
-  res => {
-    // Request sent, can now get curl command
-  }
-);
+You can use this library with axios by producing a transport shim like this:
 
-const capture = requestToCurl(req);
-req.write('{"key":"value"}');
-req.end();
+```typescript
+import followRedirects, { FollowOptions } from 'follow-redirects';
 
-const curl = await capture;
-console.log(curl);
+const makeTransport = (config: AxiosRequestConfig) => {
+  const url = new URL(config.url, config.baseURL);
+  const transport = /https:?/.test(url.protocol) ? followRedirects.https : followRedirects.http;
+
+  // NOTE: Axios only uses transport.request, so we don't need anything else
+  return {
+    request: (requestOptions: FollowOptions<RequestOptions>, handleResponse) => {
+      if (config.maxRedirects) {
+        requestOptions.maxRedirects = config.maxRedirects;
+      }
+
+      const req = transport.request(requestOptions, handleResponse);
+
+      requestToCurl(req['_currentRequest'], (err, curl) => {
+        if (curl) {
+          console.log(`[REQ] ${curl}`);
+        }
+      });
+
+      return req;
+    },
+  };
+};
+
+const config = {
+  url: 'https://example.com/api',
+};
+
+const resp = await axiosInstance({
+  ...config,
+  transport: makeTransport(config),
+});
+
+//...
 ```
+
+This pattern is still experimental, which is why it's not officially in the library.
 
 ## Changelog
 
