@@ -10,7 +10,10 @@ export function isClientRequestLike(req: IHttpRequestObject): req is NodeLikeCli
   return !!req && typeof req.write === 'function' && typeof req.end === 'function';
 }
 
-export function captureBodyFromRequest(req: IHttpRequestObject): Promise<Buffer | undefined> {
+export function captureBodyFromRequest(
+  req: IHttpRequestObject,
+  timeoutMs?: number
+): Promise<Buffer | undefined> {
   if (!isClientRequestLike(req)) {
     return Promise.resolve(undefined);
   }
@@ -81,6 +84,10 @@ export function captureBodyFromRequest(req: IHttpRequestObject): Promise<Buffer 
       listeners.forEach(({ event, handler }) => removeListener(request, event, handler));
       listeners.length = 0;
 
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+
       if (typeof originalWrite === 'function') {
         request.write = originalWrite;
       }
@@ -89,6 +96,20 @@ export function captureBodyFromRequest(req: IHttpRequestObject): Promise<Buffer 
         request.end = originalEnd;
       }
     };
+
+    // Set up timeout if provided
+    let timeoutId: NodeJS.Timeout | undefined;
+    if (timeoutMs !== undefined && timeoutMs > 0) {
+      timeoutId = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          cleanup();
+          const body = chunks.length ? Buffer.concat(chunks) : undefined;
+          request[BODY_CAPTURE_RESULT] = body;
+          resolve(body);
+        }
+      }, timeoutMs);
+    }
 
     const trackedEvents: Array<'finish' | 'close' | 'error'> = ['finish', 'close', 'error'];
     trackedEvents.forEach(event => {
