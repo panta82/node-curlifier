@@ -3,11 +3,6 @@ import { buildCurlCommand } from './parsing';
 import { captureBodyFromRequest } from './streaming';
 
 /**
- * Default timeout in milliseconds for streaming requests.
- */
-export const DEFAULT_TIMEOUT_MS = 5000;
-
-/**
  * Simple synchronous version of the requestToCurl. We will only process data if it's a string or Buffer. We will not process streams.
  */
 export function requestToCurl(req: IHttpRequestObject, data?: any): string {
@@ -17,7 +12,9 @@ export function requestToCurl(req: IHttpRequestObject, data?: any): string {
 
 /**
  * The same as requestToCurl, but async to allow processing streams in the data field.
- * @param timeout - Timeout in milliseconds. If `true`, uses DEFAULT_TIMEOUT_MS. If `false`, no timeout. If `undefined`, uses DEFAULT_TIMEOUT_MS.
+ * @param req
+ * @param data
+ * @param timeout - Timeout in milliseconds. If `true` or `undefined`, uses requestToCurlWithData.DEFAULT_TIMEOUT_MS. If `false`, no timeout.
  */
 export async function requestToCurlWithData(
   req: IHttpRequestObject,
@@ -36,18 +33,22 @@ export async function requestToCurlWithData(
   return requestToCurl(req, captured);
 }
 
+/**
+ * Default timeout in milliseconds for streaming requests.
+ */
+requestToCurlWithData.DEFAULT_TIMEOUT_MS = 30 * 1000 as number | undefined;
+
 function resolveTimeout(timeout?: number | boolean): number | undefined {
   if (timeout === false) {
     return undefined; // No timeout
   }
   if (timeout === true) {
-    return DEFAULT_TIMEOUT_MS;
+    return requestToCurlWithData.DEFAULT_TIMEOUT_MS;
   }
   if (typeof timeout === 'number') {
     return timeout;
   }
-  // undefined defaults to DEFAULT_TIMEOUT_MS
-  return DEFAULT_TIMEOUT_MS;
+  return requestToCurlWithData.DEFAULT_TIMEOUT_MS;
 }
 
 export type { IHttpRequestObject } from './common';
