@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
 
-import { IHttpRequestObject, requestToCurl, requestToCurlWithData } from '../src/index';
+import { IHttpRequestObject, requestToCurl, requestToCurlWithData } from './index';
 
 class MockClientRequest extends EventEmitter implements IHttpRequestObject {
   method = 'POST';
@@ -42,7 +42,9 @@ describe('requestToCurl', () => {
       },
     });
 
-    expect(curl).toBe("curl 'https://example.com/foo?bar=baz' -H 'accept: application/json' --compressed");
+    expect(curl).toBe(
+      "curl 'https://example.com/foo?bar=baz' -H 'accept: application/json' --compressed"
+    );
   });
 
   it('renders form data and omits generated headers', () => {
@@ -58,11 +60,11 @@ describe('requestToCurl', () => {
           'content-length': '13',
         },
       },
-      'msg=Hello',
+      'msg=Hello'
     );
 
     expect(curl).toBe(
-      "curl 'https://api.example.com/submit' -H 'content-type: application/x-www-form-urlencoded' --data 'msg=Hello' --compressed",
+      "curl 'https://api.example.com/submit' -H 'content-type: application/x-www-form-urlencoded' --data 'msg=Hello' --compressed"
     );
     expect(curl).not.toContain('content-length');
   });
@@ -106,31 +108,27 @@ describe('requestToCurlWithData', () => {
     expect(elapsed).toBeLessThan(200); // Should not take too long
   });
 
-  it(
-    'uses DEFAULT_TIMEOUT_MS when timeout is true',
-    async () => {
-      const req = new MockClientRequest();
-      req.end = function (chunk?: any) {
-        if (chunk) {
-          this.write(chunk);
-        }
-        return this;
-      };
+  it('uses DEFAULT_TIMEOUT_MS when timeout is true', async () => {
+    const req = new MockClientRequest();
+    req.end = function (chunk?: any) {
+      if (chunk) {
+        this.write(chunk);
+      }
+      return this;
+    };
 
-      const startTime = Date.now();
-      const curlPromise = requestToCurlWithData(req, undefined, true);
+    const startTime = Date.now();
+    const curlPromise = requestToCurlWithData(req, undefined, true);
 
-      req.write('test');
+    req.write('test');
 
-      const curl = await curlPromise;
-      const elapsed = Date.now() - startTime;
+    const curl = await curlPromise;
+    const elapsed = Date.now() - startTime;
 
-      expect(curl).toContain("--data-binary 'test'");
-      expect(elapsed).toBeGreaterThanOrEqual(4900); // DEFAULT_TIMEOUT_MS is 5000
-      expect(elapsed).toBeLessThan(5100);
-    },
-    6000
-  ); // Increase Jest timeout to 6 seconds
+    expect(curl).toContain("--data-binary 'test'");
+    expect(elapsed).toBeGreaterThanOrEqual(4900); // DEFAULT_TIMEOUT_MS is 5000
+    expect(elapsed).toBeLessThan(5100);
+  }, 6000); // Increase Jest timeout to 6 seconds
 
   it('does not timeout when timeout is false', async () => {
     const req = new MockClientRequest();
@@ -155,3 +153,4 @@ describe('requestToCurlWithData', () => {
     expect(curl).toContain("--data-binary 'test'");
   });
 });
+
